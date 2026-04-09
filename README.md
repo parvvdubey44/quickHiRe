@@ -1,3 +1,2 @@
-# Chesica
-
-- Going to be the project similar to chess.com
+#SHORTlister
+will shortlist job applications , making recruiters' job easy
