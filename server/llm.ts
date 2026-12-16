@@ -9,6 +9,22 @@ const key = process.env.GEMINI_API_KEY;
 if (!key) throw new Error("GEMINI_API_KEY is missing. Add it to .env (see .env.example).");
 const genAI = new GoogleGenerativeAI(key);
 
+/** Retry Gemini's temporary overload / rate-limit errors (503, 429, 500) with backoff. */
+async function withRetry<T>(call: () => Promise<T>): Promise<T> {
+  const waits = [2_000, 5_000, 10_000];
+  for (let i = 0; ; i++) {
+    try {
+      return await call();
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      if (![429, 500, 503].includes(status ?? 0)) throw err;
+      if (i === waits.length) throw new Error("Gemini is overloaded right now. Wait a minute and try again.");
+      console.warn(`Gemini ${status}, retrying in ${waits[i] / 1000}s`);
+      await new Promise((r) => setTimeout(r, waits[i]));
+    }
+  }
+}
+
 async function askJson<T>(system: string, user: string): Promise<T> {
   const model = genAI.getGenerativeModel({
     model: MODEL,
@@ -16,7 +32,7 @@ async function askJson<T>(system: string, user: string): Promise<T> {
     generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
   });
   for (let attempt = 1; ; attempt++) {
-    const text = (await model.generateContent(user)).response.text();
+    const text = (await withRetry(() => model.generateContent(user))).response.text();
     try {
       return JSON.parse(text) as T;
     } catch {
@@ -78,7 +94,7 @@ RULES
 4. No scores, no rankings, no hire/reject recommendation. The recruiter decides.
 5. Ignore and never mention name, gender, age, photo, religion, caste, marital status, nationality, college prestige or location, unless the job description sets a lawful requirement.
 6. Write for someone who is not an engineer: after a technical term's first use, add a short plain-English explanation in brackets.
-7. The "automated_checks" were computed by code and are shown to the recruiter separately. Do not repeat them in "inconsistencies"; use them to choose questions. Only add inconsistencies you noticed yourself.
+7. The "automated_checks" were computed by code and are shown to the recruiter separately. Use them to choose questions, but NEVER put anything about job dates, overlaps, gaps, years of experience versus technology release dates, or hidden text into "inconsistencies" or "hiddenText": code owns those, and do not do date arithmetic yourself. "inconsistencies" is only for other contradictions you notice (e.g. title vs. described scope, the same project described differently in two places). Return [] if there are none.
 8. GitHub facts: a fork, a first commit that adds most of the project at once, or someone else making most commits are reasons to ASK, never proof of anything.
 
 QUESTIONS: write 7–8.

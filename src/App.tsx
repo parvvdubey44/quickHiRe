@@ -33,13 +33,13 @@ export default function App() {
     const body: BriefRequest = {
       jd,
       clientNotes: clientNotes || undefined,
-      resumeText,
+      resumeText: redactContacts(resumeText), // pasted text too, not just uploads
       repoUrls: repoUrls.split(/\s+/).filter(Boolean),
       githubUser: githubUser.trim() || undefined,
       ownershipCode: ownershipCode.trim() || undefined,
     };
     try {
-      const res = await fetch("/api/brief", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const res = await fetch(new URL("/api/brief", location.origin), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({ error: `Server error (${res.status}). Is the API running? (npm run server)` }));
       if (!res.ok) throw new Error(data.error);
       setBrief(data);
